@@ -11,6 +11,7 @@ Standard `std::string` is encoding-agnostic and, even if this is  a strength poi
 While C++20 introduced `char8_t` and `std::u8string`, the standard library still lacks ergonomic, lightweight tools to simply **iterate** or **inspect** UTF-8 codepoints without bringing in heavy dependencies (like ICU) or converting everything to `std::u32string` which is a waste of memory.
 
 ## ⚡ The Solution: u8ility
+
 **u8ility** is a thin wrapper that provides a "View" over your existing strings. It treats UTF-8 characters as **value types** that live on the stack.
 
 ### Key Features
@@ -20,7 +21,6 @@ While C++20 introduced `char8_t` and `std::u8string`, the standard library still
 * **Type Safe:** Handles both `char` (legacy) and `char8_t` (C++20) string literals seamlessly.
 * **STL Compatible:** Designed to work with range-based for loops and standard algorithms.
 
----
 
 ## 📦 Installation
 
@@ -33,13 +33,14 @@ include(FetchContent)
 FetchContent_Declare(
   u8ility
   GIT_REPOSITORY "https://github.com/lmela0/u8ility.git"
-  GIT_TAG "v0.1.0"
+  GIT_TAG "v0.2.0"
 )
 FetchContent_MakeAvailable(u8ility)
 target_link_libraries(your_target PRIVATE u8ility::u8ility)
 ```
 
 ## 🚀 Usage Examples
+
 1. Simple Iteration
 
     Iteration over codepoints made natural.
@@ -111,6 +112,97 @@ The **core class of u8ility**, `mchar`, is a POD-like structure holding a raw `c
   - Allocation: 0 bytes.
 
   - Cache Friendliness: Iterating via u8_view reads memory sequentially, maximizing CPU cache hits.
+
+## 📝 Changes in v0.2.0
+---
+
+### 📍 UTF-16 & UTF-32
+
+*u8ility* now supports **UTF-16** (`char16_t`) and **UTF-32** (`char32_t`) conversions, and has fixed the handling of invalid surrogate codepoints.
+
+
+1. Robust **Surrogate Handling**\
+The `from_codepoint` function now correctly identifies invalid Unicode codepoints (specifically surrogate halves 0xD800-0xDFFF and out-of-range values > 0x10FFFF).\
+Instead of creating an invalid UTF-8 sequence, it now reliably returns the standard Unicode Replacement Character ( / U+FFFD).
+
+2. **UTF-32** Support (`char32_t`)\
+Added constructors for `char32_t` and `const char32_t*`.
+    * **Single Char**\
+      Converts a valid UTF-32 codepoint to UTF-8. Invalid codepoints result in URC.
+    * **String**\
+      Takes the first codepoint from a UTF-32 string.
+
+3. **UTF-16** Support (`char16_t`)\
+Added constructors for `char16_t` and `const char16_t*`.
+    * **Single Char**\
+      Since a single `char16_t` might be a surrogate half (which is invalid in isolation), this constructor converts valid BMP characters but returns URC for surrogates.
+    * **String**\
+      Correctly handles surrogate pairs. It reads two `char16_t` units if they form a valid surrogate pair (High + Low) and combines them into the correct UTF-8 sequence. Invalid pairs or lone surrogates result in URC.
+  
+#### ✔ UTF-16/UTF-32 Verification
+
+Provided additional test function
+```c++
+void utf16_32_test()
+```
+to verify all scenarios:
+
+  - **Valid Inputs**: ASCII, BMP, and Supplementary Planes (Emoji).
+  - **Invalid Inputs**: Lone surrogates (0xD800), invalid surrogate pairs, and out-of-range values
+
+#### 🟢 Results
+
+ All tests passed ✅️ \
+Invalid inputs consistently produced the Replacement Character (U+FFFD) -> �
+
+#### 📝 Manual Implementation
+Due to missing support for std::c16rtomb and std::c32rtomb on some platforms (i.e. macOS on which I'm writing this at the moment), I implemented the conversions manually. \
+This ensures:
+
+- **Portability**: No dependency on platform-specific C++ locale support.
+- **Robustness**: Explicit control over surrogate handling.
+- **Constexpr**: The implementation remains constexpr-friendly (mostly), adhering to u8ility's design goals.
+
+#### Usage Examples
+
+```C++
+// UTF-32
+u8::mchar c32(U'🌍'); // valid
+// UTF-16
+const char16_t* utf16_str = u"\U0001F600"; // Emoji pair
+u8::mchar c16(utf16_str); // valid, handles pair
+// Error Handling
+u8::mchar bad = u8::mchar::from_codepoint(0xD800); // Now returns U+FFFD (�)
+```
+
+
+
+### 📍 Pipe operator | support
+Create **u8_view** instances using the pipe operator, allowing a more modern and readable syntax.
+
+#### 🕹️ Usage syntax
+You can now creates views using the pipe syntax:
+  ```C++
+using u8::as_utf8;
+// previously -> u8::u8_view v("text");
+for (auto c : "Hello World" | as_utf8) {
+    // do stuff
+}
+```
+#### 📝 Note
+This implementation is compatible with C++11 and newer, working around the need for C++23's range_adaptor_closure while providing the same user experience.
+
+#### ✔ `as_utf8` verification
+
+```C++
+std::cout << std::endl << "## Pipe Operator Test" << std::endl;
+  int pipe_count = 0;
+  for (auto c : "Hello Pipe! 🚀" | u8::as_utf8) {
+      if (pipe_count == 0) std::cout << "Pipe works! First char: " << c << "\n";
+      pipe_count++;
+  }
+```
+
 
 ## 🤝 Contribution & Feedback
 This library was born from the desire to have a "standard" way to handle UTF-8 in modern C++, retaining the benefits of std::string and with almost zero overhead.

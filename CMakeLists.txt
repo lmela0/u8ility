@@ -1,13 +1,15 @@
 cmake_minimum_required(VERSION 3.14)
 
-project(u8ility VERSION 1.0.0 LANGUAGES CXX)
+project(u8ility VERSION 0.2.0 LANGUAGES CXX)
 
 # header only lib
 add_library(u8ility INTERFACE)
 add_library(u8ility::u8ility ALIAS u8ility)
 
-# minimum c++20 up to 23 
-target_compile_features(u8ility INTERFACE cxx_std_23)
+# minimum c++20 up to 23
+# should be working even with lower versions
+# whenever possible, use the highest version available
+target_compile_features(u8ility INTERFACE cxx_std_20)
 target_include_directories(u8ility INTERFACE
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
     $<INSTALL_INTERFACE:include>
